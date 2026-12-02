@@ -22,7 +22,7 @@ const colors = {
   white: '#FFFFFF',
 };
 
-export default function TaskScreen({ accessToken }) {
+export default function TaskScreen({ accessToken, refreshKey }) {
   const [tasks, setTasks] = useState([]);
   const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ export default function TaskScreen({ accessToken }) {
       active = false;
       controller.abort();
     };
-  }, [accessToken, reloadKey]);
+  }, [accessToken, refreshKey, reloadKey]);
 
   function refreshTasks() {
     setLoading(true);

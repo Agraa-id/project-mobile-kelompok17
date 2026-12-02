@@ -22,6 +22,8 @@ import {
 } from './authStorage';
 import { supabase } from './supabaseClient';
 import HomeScreen from './HomeScreen';
+import { ProfileProvider } from './week12/ProfileContext';
+import { updateUserProfile } from './week12/profileStorage';
 
 export default function App() {
   const [mode, setMode] = useState('login');
@@ -121,6 +123,12 @@ export default function App() {
     }
   }
 
+  async function handleProfileUpdate(profileName) {
+    const updatedUser = await updateUserProfile(profileName);
+    setUser(updatedUser);
+    return updatedUser;
+  }
+
   async function handleLogout() {
     if (isGuest) {
       setIsGuest(false);
@@ -162,13 +170,14 @@ export default function App() {
 
   if (user || isGuest) {
     return (
-      <HomeScreen
-        user={user}
-        accessToken={accessToken}
-        isGuest={isGuest}
-        onSignIn={() => { setIsGuest(false); setMode('login'); }}
-        onSignOut={handleLogout}
-      />
+      <ProfileProvider value={{ user, onUpdateProfile: handleProfileUpdate }}>
+        <HomeScreen
+          accessToken={accessToken}
+          isGuest={isGuest}
+          onSignIn={() => { setIsGuest(false); setMode('login'); }}
+          onSignOut={handleLogout}
+        />
+      </ProfileProvider>
     );
   }
 

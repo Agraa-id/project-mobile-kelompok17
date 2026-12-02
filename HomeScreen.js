@@ -18,6 +18,8 @@ import SensorScreen from './SensorScreen.js';
 import TaskScreen from './TaskScreen';
 import Week11Screen from './week 11/Week11Screen';
 import NotificationResponseHandler from './week 11/NotificationResponseHandler';
+import { useProfile } from './week12/ProfileContext';
+import useAppLifecycle from './week12/useAppLifecycle';
 
 const colors = {
   green: '#14564A',
@@ -32,7 +34,8 @@ const colors = {
   gold: '#C58A2A',
 };
 
-export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSignOut }) {
+export default function HomeScreen({ accessToken, isGuest, onSignIn, onSignOut }) {
+  const { user, onUpdateProfile } = useProfile();
   const [activeTab, setActiveTab] = useState('explore');
   const [activeSport, setActiveSport] = useState('Semua');
   const [query, setQuery] = useState('');
@@ -42,6 +45,18 @@ export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSig
   const [venuesError, setVenuesError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingNotification, setPendingNotification] = useState(null);
+  const [profileNameInput, setProfileNameInput] = useState(user?.name || '');
+  const [profileSubmitting, setProfileSubmitting] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileNotice, setProfileNotice] = useState('');
+  const refreshOnResume = useCallback(() => {
+    setReloadKey((current) => current + 1);
+  }, []);
+  const {
+    isAppActive,
+    resumeNotice,
+    dismissResumeNotice,
+  } = useAppLifecycle(refreshOnResume);
   const networkState = useNetworkState();
 
   useEffect(() => {
@@ -119,6 +134,33 @@ export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSig
     setVenuesLoading(true);
     setVenuesError(null);
     setReloadKey((current) => current + 1);
+  }
+
+  async function handleSaveProfile() {
+    const normalizedName = profileNameInput.trim();
+    setProfileError('');
+    setProfileNotice('');
+
+    if (normalizedName.length < 2) {
+      setProfileError('Nama minimal terdiri dari 2 karakter.');
+      return;
+    }
+
+    if (normalizedName === user.name) {
+      setProfileNotice('Nama profil sudah menggunakan nilai tersebut.');
+      return;
+    }
+
+    setProfileSubmitting(true);
+    try {
+      await onUpdateProfile(normalizedName);
+      setProfileNameInput(normalizedName);
+      setProfileNotice('Nama profil tersimpan dan sudah diperbarui di Beranda.');
+    } catch (updateError) {
+      setProfileError(updateError.message || 'Profil tidak dapat diperbarui. Silakan coba lagi.');
+    } finally {
+      setProfileSubmitting(false);
+    }
   }
 
   const handleNotificationResponse = useCallback((notification) => {
@@ -308,9 +350,9 @@ export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSig
       ) : activeTab === 'location' ? (
         <LocationScreen />
       ) : activeTab === 'sensor' ? (
-        <SensorScreen />
+        <SensorScreen isAppActive={isAppActive} />
       ) : activeTab === 'tasks' ? (
-        <TaskScreen accessToken={accessToken} />
+        <TaskScreen accessToken={accessToken} refreshKey={reloadKey} />
       ) : activeTab === 'notifications' ? (
         <Week11Screen
           user={user}
@@ -346,11 +388,39 @@ export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSig
                 : 'Akunmu terhubung ke Supabase. Sesi login disimpan aman di perangkat.'}
             </Text>
             {!isGuest && (
-              <View style={styles.accountStatus}>
-                <View style={styles.statusDot} />
-                <Text style={styles.statusLabel}>TERHUBUNG</Text>
-                <Text style={styles.statusStorage}>SECURE SESSION</Text>
-              </View>
+              <>
+                <View style={styles.profileEditor}>
+                  <Text style={styles.profileEditorLabel}>NAMA PROFIL</Text>
+                  <View style={styles.profileEditorRow}>
+                    <TextInput
+                      accessibilityLabel="Nama profil"
+                      value={profileNameInput}
+                      onChangeText={setProfileNameInput}
+                      autoCapitalize="words"
+                      returnKeyType="done"
+                      onSubmitEditing={handleSaveProfile}
+                      style={styles.profileEditorInput}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={profileSubmitting}
+                      onPress={handleSaveProfile}
+                      style={[styles.profileSaveButton, profileSubmitting && styles.profileSaveButtonDisabled]}
+                    >
+                      {profileSubmitting
+                        ? <ActivityIndicator color={colors.white} size="small" />
+                        : <Text style={styles.profileSaveText}>Simpan</Text>}
+                    </Pressable>
+                  </View>
+                  {!!profileError && <Text accessibilityRole="alert" style={styles.profileError}>{profileError}</Text>}
+                  {!!profileNotice && <Text style={styles.profileNotice}>{profileNotice}</Text>}
+                </View>
+                <View style={styles.accountStatus}>
+                  <View style={styles.statusDot} />
+                  <Text style={styles.statusLabel}>TERHUBUNG</Text>
+                  <Text style={styles.statusStorage}>SECURE SESSION</Text>
+                </View>
+              </>
             )}
           </View>
           {isGuest ? (
@@ -364,6 +434,18 @@ export default function HomeScreen({ user, accessToken, isGuest, onSignIn, onSig
             </Pressable>
           )}
         </ScrollView>
+      )}
+
+      {resumeNotice && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tutup pemberitahuan aplikasi aktif kembali"
+          onPress={dismissResumeNotice}
+          style={styles.lifecycleNotice}
+        >
+          <Text style={styles.lifecycleNoticeText}>Aplikasi aktif kembali. Data diperbarui.</Text>
+          <Text style={styles.lifecycleNoticeClose}>×</Text>
+        </Pressable>
       )}
 
       <View style={styles.bottomTabs}>
@@ -563,6 +645,15 @@ const styles = StyleSheet.create({
   profileEmail: { marginTop: 4, color: colors.muted, fontSize: 11 },
   accountDivider: { height: 1, marginVertical: 16, backgroundColor: colors.line },
   accountDescription: { color: colors.deep, fontSize: 12, lineHeight: 19 },
+  profileEditor: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
+  profileEditorLabel: { marginBottom: 7, color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  profileEditorRow: { flexDirection: 'row', gap: 8 },
+  profileEditorInput: { flex: 1, minHeight: 42, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line, borderRadius: 4, backgroundColor: colors.paper, color: colors.ink, fontSize: 12 },
+  profileSaveButton: { minWidth: 76, minHeight: 42, paddingHorizontal: 12, borderRadius: 4, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  profileSaveButtonDisabled: { opacity: 0.65 },
+  profileSaveText: { color: colors.white, fontSize: 11, fontWeight: '900' },
+  profileError: { marginTop: 7, color: '#A9452D', fontSize: 10, lineHeight: 15 },
+  profileNotice: { marginTop: 7, color: colors.green, fontSize: 10, lineHeight: 15 },
   accountStatus: { minHeight: 35, marginTop: 14, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center' },
   statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.green },
   statusLabel: { marginLeft: 8, color: colors.green, fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
@@ -572,6 +663,9 @@ const styles = StyleSheet.create({
   primaryButtonArrow: { marginLeft: 8, color: colors.white, fontSize: 18 },
   signOutButton: { minHeight: 47, marginHorizontal: 22, marginTop: 15, borderWidth: 1, borderColor: colors.line, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
   signOutText: { color: colors.deep, fontSize: 12, fontWeight: '800' },
+  lifecycleNotice: { minHeight: 40, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 12, borderRadius: 5, backgroundColor: colors.green, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  lifecycleNoticeText: { color: colors.white, fontSize: 11, fontWeight: '700' },
+  lifecycleNoticeClose: { marginLeft: 12, color: colors.white, fontSize: 20, lineHeight: 22 },
   bottomTabs: { minHeight: 59, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper, flexDirection: 'row', justifyContent: 'space-around' },
   tabButton: { flex: 1, minWidth: 0, alignItems: 'center' },
   tabIndicator: { width: 24, height: 2, backgroundColor: 'transparent' },

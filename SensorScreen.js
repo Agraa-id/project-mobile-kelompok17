@@ -31,7 +31,7 @@ const SHAKE_THRESHOLD_G = 0.75;
 const SHAKE_COOLDOWN_MS = 1400;
 const HISTORY_LENGTH = 24;
 
-export default function SensorScreen() {
+export default function SensorScreen({ isAppActive = true }) {
   const [sensorData, setSensorData] = useState({ x: 0, y: 0, z: 0 });
   const [history, setHistory] = useState([]);
   const [isActive, setIsActive] = useState(false);
@@ -42,7 +42,7 @@ export default function SensorScreen() {
   const lastShakeAt = useRef(0);
 
   useEffect(() => {
-    if (!isActive || Platform.OS === 'web') return undefined;
+    if (!isActive || !isAppActive || Platform.OS === 'web') return undefined;
 
     let mounted = true;
     Accelerometer.setUpdateInterval(UPDATE_INTERVAL_MS);
@@ -76,7 +76,7 @@ export default function SensorScreen() {
       subscription.remove();
       previousSample.current = null;
     };
-  }, [isActive]);
+  }, [isActive, isAppActive]);
 
   async function toggleSensor() {
     if (Platform.OS === 'web') {
